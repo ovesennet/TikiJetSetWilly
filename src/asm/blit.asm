@@ -119,9 +119,13 @@ bi_loop:
 ; Single bank switch per frame. All source data above $8000.
 ; ============================================================
 _blit_game:
-    ld      a, 20
+    ld      a, 1
+    ld      (bs_skip_en), a     ; enable hash-skip
+    ld      a, 24               ; all 24 rows — hash-skip makes this cheap
     jr      bs_start
 _blit_screen:
+    xor     a
+    ld      (bs_skip_en), a     ; disable hash-skip (force full blit)
     ld      a, 24
 bs_start:
     ld      (bs_row_max), a
@@ -134,6 +138,8 @@ bs_start:
     ld      (bs_attr_ptr), hl
     ld      hl, 0
     ld      (bs_vram_ptr), hl
+    ld      hl, _cell_hash
+    ld      (bs_hash_ptr), hl
     xor     a
     ld      (bs_cell_row), a
 
@@ -142,14 +148,72 @@ bs_row_loop:
     ld      (bs_cell_col), a
 
 bs_col_loop:
-    ; --- Fast attribute decode via LUT ---
+    ; === HASH CHECK: skip unchanged cells ===
+    ; Read attr byte for this cell
     ld      hl, (bs_attr_ptr)
     ld      a, (bs_cell_col)
     ld      e, a
     ld      d, 0
     add     hl, de
     ld      a, (hl)         ; attribute byte
-    ld      l, a
+    ld      b, a            ; B = attr byte (preserved for LUT)
+
+    ; XOR-rotate hash: attr RLCA XOR row0 RLCA XOR row1 ...
+    ; RLCA between XORs makes hash position-sensitive,
+    ; preventing collisions when rows are swapped/rotated
+    ; (e.g. toilet animation frames).
+    ld      hl, (bs_scr_ptr)
+    add     hl, de          ; HL = first screen byte (DE = col offset)
+    xor     (hl)
+    ld      de, 32
+    rlca
+    add     hl, de
+    xor     (hl)
+    rlca
+    add     hl, de
+    xor     (hl)
+    rlca
+    add     hl, de
+    xor     (hl)
+    rlca
+    add     hl, de
+    xor     (hl)
+    rlca
+    add     hl, de
+    xor     (hl)
+    rlca
+    add     hl, de
+    xor     (hl)
+    rlca
+    add     hl, de
+    xor     (hl)
+    ; A = cell hash
+
+    ; Update hash buffer and optionally skip if unchanged
+    ld      c, a            ; C = hash
+    ld      a, (bs_cell_col)
+    ld      e, a
+    ld      d, 0
+    ld      hl, (bs_hash_ptr)
+    add     hl, de          ; HL = &hash[row][col]
+    ld      a, (bs_skip_en)
+    or      a
+    jr      z, bs_hash_store ; full blit mode → just store hash
+
+    ; Compare hash: skip cell if unchanged
+    ld      a, c
+    cp      (hl)
+    jp      z, bs_next_col  ; VRAM already correct → skip cell
+    ld      (hl), a         ; store new hash
+    jr      bs_do_blit
+
+bs_hash_store:
+    ld      a, c
+    ld      (hl), a         ; store hash (no comparison)
+
+bs_do_blit:
+    ; --- Fast attribute decode via LUT ---
+    ld      l, b            ; B = attr byte from hash check
     ld      h, 0
     add     hl, hl          ; ×2
     ld      de, _attr_lut
@@ -303,6 +367,7 @@ bs_nr_nc:
     dec     b
     jp      nz, bs_pixrow_loop
 
+bs_next_col:
     ; Next column
     ld      a, (bs_cell_col)
     inc     a
@@ -333,6 +398,11 @@ bs_nr_nc:
     add     hl, bc
     ld      (bs_vram_ptr), hl
 
+    ld      hl, (bs_hash_ptr)
+    ld      bc, 32
+    add     hl, bc
+    ld      (bs_hash_ptr), hl
+
     jp      bs_row_loop
 
 bs_done:
@@ -350,6 +420,9 @@ bs_ink_reg:     defs 1
 bs_pap_reg:     defs 1
 bs_diff:        defs 1
 bs_row_max:     defs 1
+bs_skip_en:     defs 1
 bs_vram_ptr:    defs 2
 bs_scr_ptr:     defs 2
 bs_attr_ptr:    defs 2
+bs_hash_ptr:    defs 2
+_cell_hash:     defs 768        ; 24 × 32 cell hash buffer for skip detection

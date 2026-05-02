@@ -23,6 +23,10 @@
     EXTERN  _wait_vsync_asm
     EXTERN  _vid_clear_asm
 
+    ; z88dk VRAM bank switching
+    EXTERN  swapgfxbk
+    EXTERN  swapgfxbk1
+
     ; keyboard.asm
     EXTERN  _kbd_scan
 
@@ -146,6 +150,10 @@ _MUSICFLAGS:    defs 1
 _FLASH:         defs 1
 _TELEPORT:      defs 1
 
+; -- Cheat flags --
+    PUBLIC _CHEAT
+_CHEAT:         defs 1       ; nonzero = god mode (no enemy collision kills)
+
 ; -- Mutable message strings --
 _msg_items:     defs 3       ; "000"
 _msg_curtime:   defs 6       ; " 7:00a"
@@ -173,6 +181,9 @@ _game_begin:
     ; Save stack pointer for clean exit back to C
     ld      (_saved_sp), sp
 
+    ; Draw credits text in VRAM below the game area (persists forever)
+    call    DRAW_CREDITS
+
     ; Initialise game state
     ld      a, 33           ; Start in The Bathroom (room 33)
     ld      (_ROOM), a
@@ -197,6 +208,7 @@ _game_begin:
     ld      (_MUSICFLAGS), a
     ld      (_FLASH), a
     ld      (_TELEPORT), a
+    ld      (_CHEAT), a
 
     ; Initial LOCATION: attr buffer address for Willy at start
     ; PIXEL_Y=208 (×2), actual y=104, y_cell=104/8=13, x=15
@@ -668,6 +680,7 @@ ir_sa_next:
 
     ; --- Rows 20-21: Lives as Willy sprites ---
     call    DRAW_LIVES
+    call    DRAW_GODMODE
 
     ; Full blit for room init (all 24 rows including status bar)
     call    _blit_screen
@@ -922,6 +935,9 @@ MAINLOOP:
 
     ; --- Step 7: Draw items + collect ---
     call    DRAWITEMS
+
+    ; --- Step 7b: Update god mode indicator ---
+    call    DRAW_GODMODE
 
     ; --- Step 8: Blit game area only (16 rows, faster) ---
     call    _blit_game
@@ -1293,8 +1309,9 @@ mw3_left_nocheck_ramp:
 
     ; Check if sprite occupies 3 rows
     ld      a, (_PIXEL_Y)
-    ld      b, a            ; save new y
-    add     a, c            ; adjust for ramp (C = high byte of BC after SRA)
+    ld      b, a            ; save original PIXEL_Y
+    sra     c               ; halve ramp adjust: ±32→±16 (PIXEL_Y is ×2)
+    add     a, c            ; adjust for ramp
     ld      b, a
     and     15
     jr      z, mw3_left_2row
@@ -1374,6 +1391,7 @@ mw3_right_nocheck_ramp:
     ret     z               ; wall blocks
 
     ld      a, (_PIXEL_Y)
+    sra     c               ; halve ramp adjust: ±32→±16 (PIXEL_Y is ×2)
     add     a, c
     ld      b, a
     and     15
@@ -1414,8 +1432,11 @@ KILLWILLY:
     jp      MAINLOOP        ; re-enter main loop (stack now has _game_begin ret addr)
 
 KILLWILLY_INNER:
-    ; Called from within WILLYATTRS / DRAWTHINGS
-    ; Just sets flag; caller chain returns normally to MAINLOOP
+    ; Called from within WILLYATTRS / DRAWTHINGS / BEDANDBATH
+    ; Cheat mode: skip enemy collision kills (nasties still kill)
+    ld      a, (_CHEAT)
+    or      a
+    ret     nz              ; god mode → ignore collision
     ld      a, 255
     ld      (_AIRBORNE), a
     ret
@@ -1462,9 +1483,8 @@ ll_flash:
     jp      INITROOM        ; restart room
 
 ll_gameover:
-    ; Game over — return to C main
-    ld      sp, (_saved_sp)
-    ret
+    ; Game over — restart from title screen
+    jp      _game_begin
 
 ; ============================================================
 ; WILLYATTRS — Check Willy's cells for nasties + set white INK + draw sprite
@@ -1574,8 +1594,21 @@ DRAWWILLY:
     or      e
     ld      e, a
     ld      d, 0
+
+    ; Nightmare Room (29): use flying pig sprites + flip direction
+    ld      a, (_ROOM)
+    cp      29
+    jr      nz, dw_normal
+    ld      a, e
+    xor     128             ; flip facing direction
+    ld      e, a
+    ld      hl, _guardians + 2816  ; page 182: (182-171)*256
+    add     hl, de
+    jr      dw_got_sprite
+dw_normal:
     ld      hl, _willy_sprites
     add     hl, de
+dw_got_sprite:
     push    hl
     pop     de              ; DE = sprite data
 
@@ -1796,7 +1829,7 @@ dt_loop:
     and     56              ; keep PAPER from background
     xor     b
     ld      b, a            ; B = final attribute
-    ; Set 2×2 cell attributes
+    ; Set 2×2 cell attributes (rows 0 and 1)
     ld      (hl), b
     inc     hl
     ld      (hl), b
@@ -1805,6 +1838,15 @@ dt_loop:
     ld      (hl), b
     inc     hl
     ld      (hl), b
+    ; If not cell-aligned, sprite spans 3 rows → set row 2 attrs
+    ld      a, (ix+3)       ; y-coordinate (×2)
+    and     15              ; non-zero if not on cell boundary
+    jr      z, dt_attrs_done
+    add     hl, de          ; HL = third row, left cell
+    ld      (hl), b
+    inc     hl              ; third row, right cell
+    ld      (hl), b
+dt_attrs_done:
 
     ; Compute sprite graphic pointer
     ; Guardian graphic base page in byte 5
@@ -2603,6 +2645,240 @@ dl_col_ok:
     dec     b
     jr      nz, dl_loop
     ret
+
+; ============================================================
+; DRAW_GODMODE — Show "GOD" at row 20, cols 29-31 when cheat is on.
+; Clears those 3 cells when cheat is off.
+; ============================================================
+DRAW_GODMODE:
+    ld      a, (_CHEAT)
+    or      a
+    jr      z, dg_clear
+
+    ; Print "GOD" at row 20 (y=160), cols 29-31
+    ld      ix, dg_msg
+    ld      hl, _scr_buf + 160 * 32 + 29
+    ld      c, 3
+    call    print_msg_to_buf
+
+    ; Set bright red attribute for the 3 cells (rows 20-21)
+    ld      a, $42          ; BRIGHT + INK 2 (red)
+    ld      hl, _attr_buf + 20 * 32 + 29
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    ld      hl, _attr_buf + 21 * 32 + 29
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    ret
+
+dg_clear:
+    ; Clear the 3 columns at row 20 (8 pixel rows × 3 cols)
+    ld      hl, _scr_buf + 160 * 32 + 29
+    ld      b, 8
+dg_clr_row:
+    xor     a
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    dec     hl
+    dec     hl              ; back to col 29
+    push    de
+    ld      de, 32
+    add     hl, de
+    pop     de
+    djnz    dg_clr_row
+    ; Clear attributes
+    xor     a
+    ld      hl, _attr_buf + 20 * 32 + 29
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    ld      hl, _attr_buf + 21 * 32 + 29
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    ret
+
+dg_msg:
+    defm    "GOD"
+
+; ============================================================
+; DRAW_CREDITS — Write credits text directly to VRAM below the
+; game area (y=235..250). This region is never touched by the
+; blit, so the text persists across all screens.
+; Two centred lines in green (colour 4).
+;
+; _font_data is below $8000, so we render each char to a
+; scratch buffer (above $8000) first, then bank VRAM in to copy.
+; ============================================================
+DRAW_CREDITS:
+    ; Line 1: "JET SET WILLY - TIKI 100" (24 chars, centred)
+    ; y=235, x_byte=16 → VRAM = 235*128 + 16 = $7590
+    ld      ix, cr_line1
+    ld      hl, $7590
+    ld      (cr_vram_ptr), hl
+    ld      a, 24
+    call    cr_print_line
+
+    ; Line 2: "VERSION - ARCTIC RETRO" (22 chars, centred)
+    ; y=243, x_byte=20 → VRAM = 243*128 + 20 = $7994
+    ld      ix, cr_line2
+    ld      hl, $7994
+    ld      (cr_vram_ptr), hl
+    ld      a, 22
+    call    cr_print_line
+    ret
+
+; cr_print_line — Render text line to VRAM in green
+; IX = text, A = char count, (cr_vram_ptr) = VRAM dest
+cr_print_line:
+    ld      (cr_count), a
+
+cr_pl_char:
+    ; --- Phase 1: Render font → scratch (VRAM NOT banked) ---
+    ld      a, (ix+0)
+    inc     ix
+    sub     32
+    jr      c, cr_space
+    cp      96
+    jr      nc, cr_space
+
+    ; Look up font bitmap (below $8000, accessible now)
+    ld      l, a
+    ld      h, 0
+    add     hl, hl
+    add     hl, hl
+    add     hl, hl          ; *8
+    ld      de, _font_data
+    add     hl, de          ; HL = font data ptr
+
+    ; Render 8 rows × 4 bytes = 32 bytes into cr_scratch
+    ld      de, cr_scratch
+    ld      b, 8
+cr_render_row:
+    ld      a, (hl)
+    inc     hl
+    push    hl
+    push    bc
+
+    ld      c, a            ; C = font byte
+
+    rlc     c
+    sbc     a, a
+    and     $04
+    ld      b, a
+    rlc     c
+    sbc     a, a
+    and     $40
+    or      b
+    ld      (de), a
+    inc     de
+
+    rlc     c
+    sbc     a, a
+    and     $04
+    ld      b, a
+    rlc     c
+    sbc     a, a
+    and     $40
+    or      b
+    ld      (de), a
+    inc     de
+
+    rlc     c
+    sbc     a, a
+    and     $04
+    ld      b, a
+    rlc     c
+    sbc     a, a
+    and     $40
+    or      b
+    ld      (de), a
+    inc     de
+
+    rlc     c
+    sbc     a, a
+    and     $04
+    ld      b, a
+    rlc     c
+    sbc     a, a
+    and     $40
+    or      b
+    ld      (de), a
+    inc     de
+
+    pop     bc
+    pop     hl
+    djnz    cr_render_row
+    jr      cr_copy
+
+cr_space:
+    ; Clear scratch buffer (32 bytes of zero)
+    ld      hl, cr_scratch
+    ld      de, cr_scratch + 1
+    ld      bc, 31
+    ld      (hl), 0
+    ldir
+
+cr_copy:
+    ; --- Phase 2: Copy scratch → VRAM (bank in) ---
+    push    ix
+    call    swapgfxbk
+
+    ld      hl, cr_scratch
+    ld      de, (cr_vram_ptr)
+    ld      b, 8
+cr_copy_row:
+    ldi
+    ldi
+    ldi
+    ldi                     ; copy 4 bytes
+    ; Advance DE to next VRAM scanline (+124)
+    push    hl
+    ld      hl, 124
+    add     hl, de
+    ex      de, hl
+    pop     hl
+    djnz    cr_copy_row
+
+    call    swapgfxbk1
+    pop     ix
+
+    ; Advance VRAM pointer by 4 (next char column)
+    ld      hl, (cr_vram_ptr)
+    ld      de, 4
+    add     hl, de
+    ld      (cr_vram_ptr), hl
+
+    ld      a, (cr_count)
+    dec     a
+    ld      (cr_count), a
+    jp      nz, cr_pl_char
+    ret
+
+cr_line1:
+    defm    "JET SET WILLY - TIKI 100"
+cr_line2:
+    defm    "VERSION - ARCTIC RETRO"
+
+    SECTION bss_graphics
+cr_scratch:     defs 32     ; 8 rows × 4 bytes per char
+cr_vram_ptr:    defs 2
+cr_count:       defs 1
+
+    SECTION code_graphics
 
 ; ============================================================
 ; print_msg_to_buf — Print text to screen buffer

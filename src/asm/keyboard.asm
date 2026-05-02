@@ -16,10 +16,14 @@
 ;   Bit 5: MUSIC  (M key)
 ;   Bit 6: ENTER
 ;   Bit 7: ANY    (any key pressed)
+;
+; Also updates _CHEAT toggle (O key, column 7 bit 2)
 
     SECTION code_driver
 
     PUBLIC  _kbd_scan
+
+    EXTERN  _CHEAT
 
 _kbd_scan:
     ld      e, 0            ; result bitmask
@@ -91,6 +95,23 @@ ks_no_d:
     jr      nz, ks_no_m
     set     5, e            ; KBIT_MUSIC
 ks_no_m:
+    bit     5, c            ; 'o': bit 5 (column 6)
+    jr      nz, ks_no_o
+    ; Toggle cheat on key-down edge (only when O first pressed)
+    ld      a, (ks_o_prev)
+    or      a
+    jr      nz, ks_o_held   ; already held → don't toggle again
+    ld      a, (_CHEAT)
+    xor     1
+    ld      (_CHEAT), a
+ks_o_held:
+    ld      a, 1
+    ld      (ks_o_prev), a
+    jr      ks_after_o
+ks_no_o:
+    xor     a
+    ld      (ks_o_prev), a
+ks_after_o:
 
     ; --- Column 7 ---
     in      a, ($00)
@@ -147,3 +168,6 @@ ks_no_any:
 
     ld      l, e
     ret
+
+    SECTION bss_compiler
+ks_o_prev:  defs 1          ; edge detect for O key
