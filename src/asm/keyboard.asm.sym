@@ -1,0 +1,9 @@
+_kbd_scan                       = $0000 ; addr, public, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:24
+ks_no_a                         = $0020 ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:53
+ks_no_any                       = $007E ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:146
+ks_no_d                         = $0033 ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:69
+ks_no_enter                     = $0073 ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:133
+ks_no_m                         = $004A ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:93
+ks_no_p                         = $0057 ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:105
+ks_no_q                         = $0026 ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:57
+ks_no_spc                       = $0013 ; addr, local, , , code_driver, C:\code\Tiki-JSW\src\asm\keyboard.asm:41

@@ -1,0 +1,3 @@
+_palette                        = $0000 ; addr, local, , , rodata_compiler, C:\code\Tiki-JSW\src\c\video.c:9
+_vid_init                       = $0000 ; addr, global, , , code_compiler, C:\code\Tiki-JSW\src\c\video.c::vid_init::0::0:15
+_vid_shutdown                   = $001D ; addr, global, , , code_compiler, C:\code\Tiki-JSW\src\c\video.c::vid_shutdown::0::1:24

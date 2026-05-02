@@ -1,0 +1,3 @@
+_play_note                      = $0002 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:18
+_sound_init                     = $0000 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:12
+_sound_off                      = $0001 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:15

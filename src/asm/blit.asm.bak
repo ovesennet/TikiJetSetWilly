@@ -1,0 +1,371 @@
+; TIKI JET SET WILLY — blit.asm
+; Convert ZX Spectrum-format screen buffer (1bpp) + attribute buffer
+; to TIKI-100 4bpp VRAM (mode 3).
+;
+; The game logic writes to intermediate buffers in ZX format:
+;   Screen buffer: 6144 bytes at _scr_buf (linear: y*32 + x/8)
+;   Attribute buffer: 768 bytes at _attr_buf (32*24, one per 8x8 cell)
+;
+; blit_screen converts these to TIKI VRAM (4bpp, 128 bytes/scanline).
+; For each 8x8 cell: read attribute → lookup INK/PAPER TIKI colours →
+; expand each pixel row byte to 4 VRAM bytes (8 pixels at 4bpp).
+;
+; ZX attribute byte layout:
+;   Bit 7: Flash (ignored)
+;   Bit 6: Bright
+;   Bits 5-3: PAPER colour (0-7)
+;   Bits 2-0: INK colour (0-7)
+
+    SECTION code_graphics
+
+    PUBLIC  _blit_screen
+
+    EXTERN  swapgfxbk
+    EXTERN  swapgfxbk1
+
+; ============================================================
+; Screen and attribute buffers
+; These live in regular BSS (low memory, below $8000).
+; During blit, we copy one cell-row at a time into a small
+; scratch area in bss_graphics (high memory) before bank-switching
+; VRAM in, so the data remains accessible.
+; ============================================================
+    SECTION bss_compiler
+
+    PUBLIC  _scr_buf
+    PUBLIC  _attr_buf
+
+_scr_buf:   defs 6144       ; 256x192 at 1bpp (linear: 32 bytes/row)
+    ALIGN 32                ; _attr_buf MUST be 32-byte aligned so (addr & 31) gives x-column
+_attr_buf:  defs 768        ; 32x24 colour attributes
+
+; Small scratch area in high memory (accessible during VRAM bank-in)
+    SECTION bss_graphics
+
+_blit_rowbuf:   defs 256    ; one cell-row of screen data (32 bytes × 8 rows)
+; _attr_buf is at $917A (above $8000) — accessible during VRAM bank-in
+
+    SECTION code_graphics
+
+; ============================================================
+; ZX colour → TIKI colour lookup table
+; Index = (bright_flag << 3) | zx_colour
+; Normal (0-7): black, blue, red, magenta, green, cyan, yellow, white
+; Bright (8-15): same but brighter TIKI equivalents
+; ============================================================
+_zx_to_tiki:
+    ; Normal (bright=0)
+    defb    0               ; ZX 0 Black    → TIKI 0  Black
+    defb    1               ; ZX 1 Blue     → TIKI 1  Blue
+    defb    4               ; ZX 2 Red      → TIKI 4  Red
+    defb    5               ; ZX 3 Magenta  → TIKI 5  Magenta
+    defb    2               ; ZX 4 Green    → TIKI 2  Green
+    defb    3               ; ZX 5 Cyan     → TIKI 3  Cyan
+    defb    6               ; ZX 6 Yellow   → TIKI 6  Orange/DkYellow
+    defb    7               ; ZX 7 White    → TIKI 7  LtGrey
+    ; Bright (bright=1)
+    defb    0               ; ZX 0 Bright Black   → TIKI 0  Black
+    defb    9               ; ZX 1 Bright Blue    → TIKI 9  BrBlue
+    defb    12              ; ZX 2 Bright Red     → TIKI 12 BrRed
+    defb    13              ; ZX 3 Bright Magenta → TIKI 13 Pink
+    defb    10              ; ZX 4 Bright Green   → TIKI 10 BrGreen
+    defb    11              ; ZX 5 Bright Cyan    → TIKI 11 BrCyan
+    defb    14              ; ZX 6 Bright Yellow  → TIKI 14 Yellow
+    defb    15              ; ZX 7 Bright White   → TIKI 15 White
+
+; ============================================================
+; _blit_screen — blit all 24 rows (full screen)
+; _blit_game  — blit only 16 rows (game area, faster)
+; ============================================================
+    PUBLIC  _blit_game
+
+_blit_game:
+    ld      a, 20           ; 16 game rows + 4 status rows (name, gap, items/time, gap)
+    jr      bs_start
+_blit_screen:
+    ld      a, 24
+bs_start:
+    ld      (bs_row_max), a
+
+    ; Copy row 0 screen data while _scr_buf is still visible
+    ld      hl, _scr_buf
+    ld      de, _blit_rowbuf
+    ld      bc, 256
+    ldir
+    ld      hl, _scr_buf
+    ld      (bs_scr_ptr), hl
+    ld      hl, _attr_buf
+    ld      (bs_attr_ptr), hl
+
+    call    swapgfxbk
+
+    ld      hl, 0
+    ld      (bs_vram_ptr), hl
+    xor     a
+    ld      (bs_cell_row), a
+
+bs_row_loop:
+    xor     a
+    ld      (bs_cell_col), a
+
+bs_col_loop:
+    ; --- Decode attribute (read directly from _attr_buf, above $8000) ---
+    ld      hl, (bs_attr_ptr)
+    ld      a, (bs_cell_col)
+    ld      e, a
+    ld      d, 0
+    add     hl, de
+    ld      a, (hl)         ; A = attribute byte
+    ld      b, a
+
+    ; BRIGHT: bit 6 → bit 3 of lookup index
+    and     $40
+    rrca
+    rrca
+    rrca
+    ld      c, a            ; C = 0 or 8
+
+    ; INK pair
+    ld      a, b
+    and     $07
+    or      c
+    ld      e, a
+    ld      d, 0
+    ld      hl, _zx_to_tiki
+    add     hl, de
+    ld      a, (hl)
+    ld      l, a
+    rlca
+    rlca
+    rlca
+    rlca
+    or      l
+    ld      (bs_ink_reg), a
+
+    ; PAPER pair
+    ld      a, b
+    and     $38
+    rrca
+    rrca
+    rrca
+    or      c
+    ld      e, a
+    ld      d, 0
+    ld      hl, _zx_to_tiki
+    add     hl, de
+    ld      a, (hl)
+    ld      l, a
+    rlca
+    rlca
+    rlca
+    rlca
+    or      l
+    ld      (bs_pap_reg), a
+
+    ; diff = ink XOR paper
+    ld      c, a
+    ld      a, (bs_ink_reg)
+    xor     c
+    ld      (bs_diff), a
+
+    ; Source: _blit_rowbuf + cell_col (stride 32)
+    ld      a, (bs_cell_col)
+    ld      e, a
+    ld      d, 0
+    ld      hl, _blit_rowbuf
+    add     hl, de
+    ex      de, hl          ; DE = source
+
+    ; Dest: VRAM
+    ld      hl, (bs_vram_ptr)
+    ld      a, (bs_cell_col)
+    rlca
+    rlca
+    and     $FC
+    ld      c, a
+    ld      b, 0
+    add     hl, bc          ; HL = VRAM dest
+
+    ; 8 pixel rows
+    ld      a, 8
+    ld      (bs_pix_cnt), a
+
+bs_pixrow_loop:
+    ld      a, (de)
+
+    ; Fast path: all paper ($00)
+    or      a
+    jr      nz, bs_not_pap
+    ld      a, (bs_pap_reg)
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    jr      bs_next_row
+
+bs_not_pap:
+    ; Fast path: all ink ($FF)
+    inc     a
+    jr      nz, bs_mixed
+    ld      a, (bs_ink_reg)
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    inc     hl
+    ld      (hl), a
+    jr      bs_next_row
+
+bs_mixed:
+    dec     a
+    ld      c, a
+    push    de              ; save source ptr
+    ld      a, (bs_diff)
+    ld      b, a
+    ld      a, (bs_pap_reg)
+    ld      d, a
+
+    ; Byte 0: pixels 0,1
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $0F
+    ld      e, a
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $F0
+    or      e
+    ld      (hl), a
+    inc     hl
+    ; Byte 1: pixels 2,3
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $0F
+    ld      e, a
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $F0
+    or      e
+    ld      (hl), a
+    inc     hl
+    ; Byte 2: pixels 4,5
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $0F
+    ld      e, a
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $F0
+    or      e
+    ld      (hl), a
+    inc     hl
+    ; Byte 3: pixels 6,7
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $0F
+    ld      e, a
+    rlc     c
+    sbc     a, a
+    and     b
+    xor     d
+    and     $F0
+    or      e
+    ld      (hl), a
+
+    pop     de
+    jr      bs_next_row2
+
+bs_next_row:
+bs_next_row2:
+    ; Advance VRAM: +125 (from last byte at start+3 to start+128)
+    ld      bc, 125
+    add     hl, bc
+    ; Advance source: +32
+    ld      a, e
+    add     a, 32
+    ld      e, a
+    jr      nc, bs_nr_nc
+    inc     d
+bs_nr_nc:
+    ld      a, (bs_pix_cnt)
+    dec     a
+    ld      (bs_pix_cnt), a
+    jp      nz, bs_pixrow_loop
+
+    ; Next column
+    ld      a, (bs_cell_col)
+    inc     a
+    ld      (bs_cell_col), a
+    cp      32
+    jp      nz, bs_col_loop
+
+    ; --- Next row ---
+    ; Unbank VRAM briefly to copy next row of screen data
+    ld      a, (bs_cell_row)
+    inc     a
+    ld      (bs_cell_row), a
+    ld      hl, bs_row_max
+    cp      (hl)
+    jr      z, bs_done
+
+    ; Update pointers
+    ld      hl, (bs_scr_ptr)
+    ld      bc, 256
+    add     hl, bc
+    ld      (bs_scr_ptr), hl
+
+    ld      hl, (bs_attr_ptr)
+    ld      bc, 32
+    add     hl, bc
+    ld      (bs_attr_ptr), hl
+
+    ld      hl, (bs_vram_ptr)
+    ld      bc, 1024
+    add     hl, bc
+    ld      (bs_vram_ptr), hl
+
+    ; Unbank to access _scr_buf, copy next row, re-bank
+    call    swapgfxbk1
+    ld      hl, (bs_scr_ptr)
+    ld      de, _blit_rowbuf
+    ld      bc, 256
+    ldir
+    call    swapgfxbk
+    jp      bs_row_loop
+
+bs_done:
+    call    swapgfxbk1
+    ret
+
+; ============================================================
+; Local variables (in bss_graphics so they survive bank switch)
+; ============================================================
+    SECTION bss_graphics
+
+bs_cell_row:    defs 1
+bs_cell_col:    defs 1
+bs_pix_cnt:     defs 1
+bs_ink_reg:     defs 1
+bs_pap_reg:     defs 1
+bs_diff:        defs 1
+bs_row_max:     defs 1
+bs_vram_ptr:    defs 2
+bs_scr_ptr:     defs 2
+bs_attr_ptr:    defs 2

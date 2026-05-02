@@ -1,0 +1,12 @@
+_input_held                     = $001F ; addr, global, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_held::0::2:23
+_input_init                     = $0000 ; addr, global, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_init::0::0:11
+_input_poll                     = $000C ; addr, global, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_poll::0::1:17
+_input_pressed                  = $0040 ; addr, global, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
+_s_cur                          = $0000 ; addr, local, , , bss_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
+_s_prev                         = $0001 ; addr, local, , , bss_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
+i_2                             = $003A ; addr, local, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_held::0::2:23
+i_3                             = $003D ; addr, local, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_held::0::2:23
+i_4                             = $0070 ; addr, local, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
+i_5                             = $0073 ; addr, local, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
+i_6                             = $007C ; addr, local, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
+i_7                             = $007F ; addr, local, , , code_compiler, C:\code\Tiki-JSW\src\c\input.c::input_pressed::0::3:28
