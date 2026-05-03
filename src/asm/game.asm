@@ -30,6 +30,15 @@
     ; keyboard.asm
     EXTERN  _kbd_scan
 
+    ; sound.asm — AY PSG sound
+    EXTERN  SND_PLAY_A
+    EXTERN  SND_PLAY_B
+    EXTERN  SND_SILENCE_A
+    EXTERN  SND_SILENCE_B
+    EXTERN  SND_FX_TICK
+    EXTERN  _sound_off
+    EXTERN  snd_fx_frames
+
     ; data.asm — read-only game data
     EXTERN  _rooms_data
     EXTERN  _entitydefs
@@ -180,6 +189,9 @@ _dr_cell_col:   defs 1
 _game_begin:
     ; Save stack pointer for clean exit back to C
     ld      (_saved_sp), sp
+
+    ; Silence any leftover sound from previous game
+    call    _sound_off
 
     ; Draw credits text in VRAM below the game area (persists forever)
     call    DRAW_CREDITS
@@ -880,7 +892,7 @@ MAINLOOP:
     ld      a, l
     ld      (_KEYBITS), a
     bit     3, a            ; KBIT_QUIT
-    jr      nz, ml_quit
+    jp      nz, ml_quit
 
     ; --- Step 1: Restore pristine tiles to working buffer ---
     ; Copy _room_attr → _attr_buf (room area, 512 bytes)
@@ -947,6 +959,57 @@ MAINLOOP:
     ld      a, (_KEYBITS)
     or      l
     ld      (_KEYBITS), a
+
+    ; --- Step 9: In-game music ---
+    ; Toggle music on/off with M key (edge-triggered)
+    ld      a, (_KEYBITS)
+    bit     5, a            ; KBIT_MUSIC
+    jr      z, step9_nokey
+    ; M key pressed
+    ld      a, (_MUSICFLAGS)
+    bit     0, a            ; was it pressed last frame?
+    jr      nz, step9_check ; still held, don't toggle
+    xor     3               ; flip bit 0 (keypress) + bit 1 (music on/off)
+    ld      (_MUSICFLAGS), a
+    jr      step9_check
+step9_nokey:
+    ld      a, (_MUSICFLAGS)
+    res     0, a            ; clear keypress flag
+    ld      (_MUSICFLAGS), a
+step9_check:
+    bit     1, a            ; is music disabled?
+    jr      nz, step9_silent
+
+    ; Reset inactivity timer when music is playing
+    xor     a
+    ld      (_INACTIVE), a
+
+    ; Advance and play next note from GAMETUNE
+    ld      a, (_NOTEINDEX)
+    inc     a
+    ld      (_NOTEINDEX), a
+    and     126             ; mask to 0-126 (even values)
+    rrca                    ; index 0-63 into 64-byte table
+    ld      e, a
+    ld      d, 0
+    ld      hl, _gametune
+    add     hl, de
+    ld      a, (_LIVES)
+    rlca
+    rlca
+    sub     28
+    neg                     ; A = 28 - 4*LIVES (pitch adjust)
+    add     a, (hl)         ; A = D (tune note + pitch adjust)
+    ; Play note on channel A
+    call    SND_PLAY_A
+    jr      step9_done
+
+step9_silent:
+    call    SND_SILENCE_A
+
+step9_done:
+    ; --- Effect tick (auto-silence expired effects) ---
+    call    SND_FX_TICK
 
     ; --- Step 10: Check death flag ---
     ld      a, (_AIRBORNE)
@@ -1045,6 +1108,19 @@ MOVEWILLY1:
     inc     a
     ld      (_JUMPING), a
 
+    ; --- Jump sound effect ---
+    push    af              ; save JUMPING value for checks below
+    sub     8
+    jp      p, js_pos
+    neg
+js_pos:
+    inc     a               ; A = 1+|J-8|
+    rlca
+    rlca
+    rlca                    ; A = D = 8*(1+|J-8|)
+    call    SND_PLAY_B
+    pop     af              ; restore JUMPING value
+
     cp      18              ; end of jump?
     jp      z, mw1_jump_end
 
@@ -1111,6 +1187,13 @@ mw1_falling_check:
     ld      a, 12           ; clamp at 12
 mw1_fall_noclamp:
     ld      (_AIRBORNE), a
+
+    ; --- Fall sound effect ---
+    rlca
+    rlca
+    rlca
+    rlca                    ; A = 16 * AIRBORNE
+    call    SND_PLAY_B
 
     ; Move Willy down by 4 pixels (add 8 to PIXEL_Y since it's ×2)
     ld      a, (_PIXEL_Y)
@@ -1446,10 +1529,23 @@ KILLWILLY_INNER:
 ; Ported from original at 35841.
 ; ============================================================
 LOSELIFE:
-    ; Simple death: flash screen briefly
+    ; Death animation: flash screen + descending sound
     ld      b, 8
 ll_flash:
     push    bc
+
+    ; --- Death sound (descending pitch: high→low as B counts 8→1) ---
+    ld      a, 9
+    sub     b               ; A = 9-B (1..8)
+    rlca
+    rlca
+    rlca                    ; A = (9-B)*8
+    call    SND_PLAY_B
+
+    ; Restore B for colour calculation
+    pop     bc
+    push    bc
+
     ; Fill attr_buf with solid colour
     ld      hl, _attr_buf
     ld      de, _attr_buf + 1
@@ -1465,6 +1561,9 @@ ll_flash:
 
     pop     bc
     djnz    ll_flash
+
+    ; Silence after death animation
+    call    SND_SILENCE_B
 
     ; Check lives
     ld      hl, _LIVES
@@ -2061,6 +2160,15 @@ di_notall:
     pop     hl
     push    hl
     res     6, (hl)
+
+    ; --- Item collect sound (bright chirp) ---
+    push    hl
+    ld      a, 27           ; beeper delay 27 → period 81 (high chirp)
+    call    SND_PLAY_B
+    ld      a, 12           ; sustain for 12 frames (~240ms)
+    ld      (snd_fx_frames), a
+    pop     hl
+
     jr      di_next
 
     ; === Draw the item ===

@@ -1,3 +1,11 @@
-_play_note                      = $0002 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:18
-_sound_init                     = $0000 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:12
-_sound_off                      = $0001 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:15
+SND_FX_TICK                     = $0063 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:97
+SND_PLAY_A                      = $0024 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:52
+SND_PLAY_B                      = $002A ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:57
+SND_SILENCE_A                   = $0051 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:85
+SND_SILENCE_B                   = $0058 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:90
+_play_note                      = $0023 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:49
+_sound_init                     = $0008 ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:31
+_sound_off                      = $000F ; addr, public, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:37
+psg_write                       = $0000 ; addr, local, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:23
+snd_fx_frames                   = $0000 ; addr, public, , , bss_compiler, C:\code\Tiki-JSW\src\asm\sound.asm:18
+snd_play                        = $002E ; addr, local, , , code_graphics, C:\code\Tiki-JSW\src\asm\sound.asm:61
