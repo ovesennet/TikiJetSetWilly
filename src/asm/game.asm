@@ -961,7 +961,7 @@ MAINLOOP:
     ld      (_KEYBITS), a
 
     ; --- Step 9: In-game music ---
-    ; Toggle music on/off with M key (edge-triggered)
+    ; Toggle music on/off with S key (edge-triggered)
     ld      a, (_KEYBITS)
     bit     5, a            ; KBIT_MUSIC
     jr      z, step9_nokey
@@ -1539,7 +1539,8 @@ ll_flash:
     sub     b               ; A = 9-B (1..8)
     rlca
     rlca
-    rlca                    ; A = (9-B)*8
+    rlca
+    rlca                    ; A = (9-B)*16
     call    SND_PLAY_B
 
     ; Restore B for colour calculation
@@ -1556,8 +1557,7 @@ ll_flash:
     ldir
 
     call    _blit_screen
-    call    _wait_vsync_asm
-    call    _wait_vsync_asm ; two frames per flash step
+    ; no vsync wait — run at blit speed for fast death animation
 
     pop     bc
     djnz    ll_flash
@@ -2161,11 +2161,11 @@ di_notall:
     push    hl
     res     6, (hl)
 
-    ; --- Item collect sound (bright chirp) ---
+    ; --- Item collect sound (brief chirp) ---
     push    hl
     ld      a, 27           ; beeper delay 27 → period 81 (high chirp)
     call    SND_PLAY_B
-    ld      a, 12           ; sustain for 12 frames (~240ms)
+    ld      a, 2            ; sustain for 2 frames (~40ms)
     ld      (snd_fx_frames), a
     pop     hl
 

@@ -13,7 +13,7 @@
 ;   Bit 2: JUMP   (Space)
 ;   Bit 3: QUIT   (Q key)
 ;   Bit 4: PAUSE  (P key)
-;   Bit 5: MUSIC  (M key)
+;   Bit 5: MUSIC  (S key)
 ;   Bit 6: ENTER
 ;   Bit 7: ANY    (any key pressed)
 ;
@@ -71,6 +71,10 @@ ks_no_q:
     jr      nz, ks_no_d
     set     1, e            ; KBIT_RIGHT
 ks_no_d:
+    bit     2, c            ; 's': bit 2
+    jr      nz, ks_no_s
+    set     5, e            ; KBIT_MUSIC
+ks_no_s:
 
     ; --- Column 4 (skip, accumulate any) ---
     in      a, ($00)
@@ -91,10 +95,7 @@ ks_no_d:
     cpl
     or      d
     ld      d, a
-    bit     3, c            ; 'm': bit 3
-    jr      nz, ks_no_m
-    set     5, e            ; KBIT_MUSIC
-ks_no_m:
+
     bit     5, c            ; 'o': bit 5 (column 6)
     jr      nz, ks_no_o
     ; Toggle cheat on key-down edge (only when O first pressed)
