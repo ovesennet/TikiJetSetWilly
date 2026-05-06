@@ -1,51 +1,51 @@
 ; VER 56 TAB-
-; Kode for blanking av skjerm
+; Code for blanking the screen
 
-; Start p} tekster internt i MENY programmet:
+; Start of texts internal to the MENY program:
 ;
-Feil format p} MENY.TXT filen!
-Feil "BIOS" for MENY-system!
-Feil "CCP" for MENY-system!
-Slutt p} meny. Kj|r vanlig TIKO.
-Tast <RETUR> for } fortsette -
+Bad format on MENY.TXT file!
+Bad "BIOS" for MENY system!
+Bad "CCP" for MENY system!
+End of menu. Running normal TIKO.
+Press <RETURN> to continue -
  -->
   
-fjern?
-fjern
-finner ikke
+remove?
+remove
+not found
 ?
 J
-; Tekster skrevet ut ved MENY ? kommando
+; Texts printed by MENY ? command
 ;
-Lovlig program-syntaks:
+Valid program syntax:
   MENY
 NB:
-  For at menysystemet skal virke, m}
-  INSTALL programmet sette opp MENY som
-  automatisk kommando etter oppstart.
+  For the menu system to work, the
+  INSTALL program must set up MENY as
+  automatic command after startup.
 ;
-;       Start p} MENY-skjermbilde tekster.
-;       Merk: F|rste linje m} v{re blank.
+;       Start of MENY screen texts.
+;       Note: First line must be blank.
 
  *************************************
- *****   Tiki-100 program meny   *****
- *****      Tiki Data A/S        *****
+ *****   Tiki-100 program menu   *****
+ *****      ARCTIC RETRO        *****
 
-  'Avslutt meny, kj|r vanlig TIKO'  'KPM'
-R 'Vis enkel filkatalog          '  'DIR'        'Hvilke filer? '
-R 'Vis utvidet filkatalog        '  'KAT'        'Hvilke filer? '
-  'Kopier filer                  '  'KOPI'       'Kopier hvilke filer? '
-  'Enkel programeditor           '  'EDIT'       'Hvilken fil vil du redigere? '
-  'Kopier TIKO                   '  'TIKOKOPI'
-  'Installer TIKO                '  'INSTALL'
-R 'Sett filattributter           '  'SETT'     'Filer og attributter: '
-  'Formater ny diskett           '  'NYPLATE'
-  'Spill PYTON                   '  'PYTON'
-  'Spill SJAKK                   '  'SJAKK'
-  'R}kopier disketter            '  'R]KOPI'
-R 'Kommando-oversikt             '  '!'
-R 'Endre navn p} fil             '  'REN'      'Skriv: <nyfil>=<gammelfil>'
-R 'Slett fil(er)                 '  'ERA'      'Hvilke filer ? '
+  'Exit menu, run normal TIKO    '  'KPM'
+R 'Show simple file catalog      '  'DIR'        'Which files? '
+R 'Show extended file catalog     '  'KAT'        'Which files? '
+  'Copy files                    '  'KOPI'       'Copy which files? '
+  'Simple program editor         '  'EDIT'       'Which file to edit? '
+  'Copy TIKO                     '  'TIKOKOPI'
+  'Install TIKO                  '  'INSTALL'
+R 'Set file attributes           '  'SETT'     'Files and attributes: '
+  'Format new diskette           '  'NYPLATE'
+  'Play PYTON                    '  'PYTON'
+  'Play CHESS                    '  'SJAKK'
+  'Raw copy diskettes            '  'R]KOPI'
+R 'Command overview              '  '!'
+R 'Rename file                   '  'REN'      'Type: <newfile>=<oldfile>'
+R 'Delete file(s)                '  'ERA'      'Which files ? '
 R 'TIKI JET SET WILLY            '  'TIKIJSW'
-Velg program:
+Select program:
 

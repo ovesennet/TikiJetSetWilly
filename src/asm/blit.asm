@@ -113,15 +113,17 @@ bi_loop:
     ret
 
 ; ============================================================
-; _blit_game — blit 20 rows (game + status)
-; _blit_screen — blit all 24 rows
+; _blit_game — blit 16 game rows + conditionally blit status rows
+; _blit_screen — blit all 24 rows (forced, no hash-skip)
 ;
 ; Single bank switch per frame. All source data above $8000.
 ; ============================================================
+    EXTERN  _status_dirty
+
 _blit_game:
     ld      a, 1
     ld      (bs_skip_en), a     ; enable hash-skip
-    ld      a, 24               ; all 24 rows — hash-skip makes this cheap
+    ld      a, 16               ; game area only (rows 0-15)
     jr      bs_start
 _blit_screen:
     xor     a
@@ -406,6 +408,22 @@ bs_next_col:
     jp      bs_row_loop
 
 bs_done:
+    ; If we only blitted 16 rows, check if status area needs updating
+    ld      a, (bs_row_max)
+    cp      24
+    jr      z, bs_truly_done    ; full blit already done
+    ld      a, (_status_dirty)
+    or      a
+    jr      z, bs_truly_done    ; status clean → skip
+    xor     a
+    ld      (_status_dirty), a  ; clear dirty flag
+    ld      a, 1
+    ld      (bs_skip_en), a     ; hash-skip for status rows too
+    ld      a, 24
+    ld      (bs_row_max), a     ; extend to 24 rows
+    jp      bs_row_loop         ; continue from row 16 (pointers already set)
+
+bs_truly_done:
     call    swapgfxbk1      ; unbank VRAM once
     ret
 

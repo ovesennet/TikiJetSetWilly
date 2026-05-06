@@ -170,6 +170,10 @@ _msg_curtime:   defs 6       ; " 7:00a"
 ; -- Keyboard state --
 _KEYBITS:       defs 1       ; last keyboard scan result
 
+; -- Status bar dirty flag (blit skips status rows when clean) --
+    PUBLIC _status_dirty
+_status_dirty:  defs 1
+
 ; -- Saved stack pointer for clean exit --
 _saved_sp:      defs 2
 
@@ -221,6 +225,8 @@ _game_begin:
     ld      (_FLASH), a
     ld      (_TELEPORT), a
     ld      (_CHEAT), a
+    ld      (_status_dirty), a
+    ld      (_dg_prev), a
 
     ; Initial LOCATION: attr buffer address for Willy at start
     ; PIXEL_Y=208 (×2), actual y=104, y_cell=104/8=13, x=15
@@ -692,6 +698,9 @@ ir_sa_next:
 
     ; --- Rows 20-21: Lives as Willy sprites ---
     call    DRAW_LIVES
+    ; Force DRAW_GODMODE to trigger by invalidating edge state
+    ld      a, $FF
+    ld      (_dg_prev), a
     call    DRAW_GODMODE
 
     ; Full blit for room init (all 24 rows including status bar)
@@ -898,14 +907,14 @@ MAINLOOP:
     ; Copy _room_attr → _attr_buf (room area, 512 bytes)
     ld      hl, _room_attr
     ld      de, _attr_buf
-    ld      bc, 512
-    ldir
+    ld      a, 16           ; 16 × 32 = 512 bytes
+    call    fast_copy_32
 
     ; Copy _tile_buf → _scr_buf (game area, 4096 bytes)
     ld      hl, _tile_buf
     ld      de, _scr_buf
-    ld      bc, 4096
-    ldir
+    ld      a, 128          ; 128 × 32 = 4096 bytes
+    call    fast_copy_32
 
     ; Re-scan keyboard after slow copies — OR into KEYBITS
     call    _kbd_scan
@@ -1071,6 +1080,11 @@ UPDATELOCN:
 ; Ported from original routine at 36307.
 ; ============================================================
 MOVEWILLY1:
+    ; If death flag is set, skip all movement
+    ld      a, (_AIRBORNE)
+    cp      255
+    ret     z
+
     ; Check rope
     ld      a, (_ROPE)
     dec     a
@@ -2627,6 +2641,10 @@ ut_done:
 ; Format: "Items collected NNN Time HH:MMxm"
 ; ============================================================
 UPDATE_STATUS_LINE:
+    ; Mark status bar dirty for blit
+    ld      a, 1
+    ld      (_status_dirty), a
+
     ; Build the 32-char status message in scratch
     ; Copy template "Items collected " (16 chars)
     ld      hl, _sl_template
@@ -2756,10 +2774,19 @@ dl_col_ok:
 
 ; ============================================================
 ; DRAW_GODMODE — Show "GOD" at row 20, cols 29-31 when cheat is on.
-; Clears those 3 cells when cheat is off.
+; Edge-triggered: only draws/clears when cheat state changes.
 ; ============================================================
 DRAW_GODMODE:
     ld      a, (_CHEAT)
+    ld      hl, _dg_prev
+    cp      (hl)
+    ret     z               ; no change → skip
+    ld      (hl), a         ; update previous state
+    ; Mark status bar dirty so blit picks up the change
+    push    af
+    ld      a, 1
+    ld      (_status_dirty), a
+    pop     af
     or      a
     jr      z, dg_clear
 
@@ -2821,6 +2848,10 @@ dg_clr_row:
 
 dg_msg:
     defm    "GOD"
+
+    SECTION bss_compiler
+_dg_prev:       defs 1       ; previous CHEAT state for edge detection
+    SECTION code_graphics
 
 ; ============================================================
 ; DRAW_CREDITS — Write credits text directly to VRAM below the
@@ -2987,6 +3018,51 @@ cr_vram_ptr:    defs 2
 cr_count:       defs 1
 
     SECTION code_graphics
+
+; ============================================================
+; fast_copy_32 — Semi-unrolled block copy, 32 bytes per iteration.
+; HL = source, DE = dest, A = iteration count (32 bytes each).
+; ~18 T/byte vs LDIR's 21 T/byte — saves ~15% on large copies.
+; Destroys: AF, BC, DE, HL.
+; ============================================================
+fast_copy_32:
+    push    af
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    ldi
+    pop     af
+    dec     a
+    jr      nz, fast_copy_32
+    ret
 
 ; ============================================================
 ; print_msg_to_buf — Print text to screen buffer
