@@ -4,6 +4,10 @@ A port of **Jet Set Willy** (ZX Spectrum, 1984) to the **TIKI-100** computer, wr
 
 NOTE: The game is not bug-free, but playable. You are welcome to contribute by fixing bugs or improving the game.
 
+![Title Screen](img/1.png)
+![The Bathroom](img/2.png)
+![First Landing](img/3.png)
+
 ---
 
 ## Quick Start
